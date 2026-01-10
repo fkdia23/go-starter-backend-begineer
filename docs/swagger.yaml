@@ -1,0 +1,239 @@
+basePath: /api/v1
+definitions:
+  models.CreateUserDTO:
+    properties:
+      email:
+        type: string
+      first_name:
+        type: string
+      last_name:
+        type: string
+      password:
+        minLength: 6
+        type: string
+    required:
+    - email
+    - first_name
+    - last_name
+    - password
+    type: object
+  models.LoginDTO:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  models.UpdateUserDTO:
+    properties:
+      email:
+        type: string
+      first_name:
+        type: string
+      last_name:
+        type: string
+    type: object
+  views.Response:
+    properties:
+      data: {}
+      error:
+        type: string
+      message:
+        type: string
+      success:
+        type: boolean
+    type: object
+host: localhost:8080
+info:
+  contact:
+    email: support@example.com
+    name: Support API
+  description: API RESTful avec authentification JWT
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  termsOfService: http://swagger.io/terms/
+  title: API Backend Go + Gin + GORM + Supabase
+  version: "1.0"
+paths:
+  /users:
+    get:
+      description: Récupère la liste de tous les utilisateurs
+      parameters:
+      - default: 10
+        description: Nombre d'éléments
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Décalage
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/views.Response'
+      security:
+      - BearerAuth: []
+      summary: Liste des utilisateurs
+      tags:
+      - users
+  /users/{id}:
+    delete:
+      description: Supprime un utilisateur (soft delete)
+      parameters:
+      - description: ID utilisateur
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/views.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/views.Response'
+      security:
+      - BearerAuth: []
+      summary: Supprimer un utilisateur
+      tags:
+      - users
+    get:
+      description: Récupère les informations d'un utilisateur par son ID
+      parameters:
+      - description: ID utilisateur
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/views.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/views.Response'
+      security:
+      - BearerAuth: []
+      summary: Récupérer un utilisateur
+      tags:
+      - users
+    put:
+      consumes:
+      - application/json
+      description: Met à jour les informations d'un utilisateur
+      parameters:
+      - description: ID utilisateur
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Données à mettre à jour
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/models.UpdateUserDTO'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/views.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/views.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/views.Response'
+      security:
+      - BearerAuth: []
+      summary: Mettre à jour un utilisateur
+      tags:
+      - users
+  /users/login:
+    post:
+      consumes:
+      - application/json
+      description: Authentifie un utilisateur et retourne un token JWT
+      parameters:
+      - description: Identifiants
+        in: body
+        name: credentials
+        required: true
+        schema:
+          $ref: '#/definitions/models.LoginDTO'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/views.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/views.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/views.Response'
+      summary: Connexion utilisateur
+      tags:
+      - users
+  /users/register:
+    post:
+      consumes:
+      - application/json
+      description: Enregistre un nouvel utilisateur dans la base de données
+      parameters:
+      - description: Données utilisateur
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/models.CreateUserDTO'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/views.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/views.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/views.Response'
+      summary: Créer un nouvel utilisateur
+      tags:
+      - users
+securityDefinitions:
+  BearerAuth:
+    description: Entrez "Bearer {token}" pour s'authentifier
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
