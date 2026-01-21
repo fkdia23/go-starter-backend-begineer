@@ -1,12 +1,16 @@
 package routes
 
 import (
+	"net/http"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 
 	"start_golang_backend_beginner/internal/controllers"
 	"start_golang_backend_beginner/internal/middleware"
+	"start_golang_backend_beginner/internal/models"
 )
 
 // SetupRoutes configure toutes les routes de l'application
@@ -14,34 +18,45 @@ func SetupRoutes(
 	router *gin.Engine,
 	authController *controllers.AuthController,
 	userController *controllers.UserController,
+	roleController *controllers.RoleController,
+	permissionController *controllers.PermissionController,
+	tenantController *controllers.TenantController,
 	authMiddleware *middleware.AuthMiddleware,
 	tenantIsolationMiddleware *middleware.TenantIsolationMiddleware,
 ) {
-	// Swagger documentation
+	// ============================================
+	// DOCUMENTATION SWAGGER
+	// ============================================
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	// Health check
+	// ============================================
+	// HEALTH CHECK
+	// ============================================
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{
 			"status":  "healthy",
 			"service": "hospital-platform-api",
+			"version": "1.0.0",
 		})
 	})
 
+	// ============================================
 	// API v1
+	// ============================================
 	v1 := router.Group("/api/v1")
 	{
 		// ============================================
-		// Routes publiques (Auth)
+		// AUTH - Routes publiques
 		// ============================================
 		auth := v1.Group("/auth")
 		{
+			// Publiques
 			auth.POST("/login", authController.Login)
 			auth.POST("/register", authController.Register)
 			auth.POST("/select-tenant", authController.SelectTenant)
 			auth.POST("/refresh", authController.RefreshToken)
 
-			// Routes protégées d'auth
+			// Protégées (JWT requis)
 			authenticated := auth.Group("")
 			authenticated.Use(authMiddleware.Authenticate())
 			{
@@ -52,23 +67,48 @@ func SetupRoutes(
 		}
 
 		// ============================================
-		// Routes protégées (Require Auth + Tenant Isolation)
+		// TENANTS - Routes utilisateur
+		// ============================================
+		tenants := v1.Group("/tenants")
+		tenants.Use(authMiddleware.Authenticate())
+		{
+			// Mes tenants accessibles
+			tenants.GET("/my-tenants", tenantController.GetMyTenants)
+		}
+
+		// ============================================
+		// ROUTES PROTÉGÉES (Auth + Tenant Isolation)
 		// ============================================
 		protected := v1.Group("")
 		protected.Use(authMiddleware.Authenticate())
 		protected.Use(tenantIsolationMiddleware.Isolate())
 		{
-			// ========== PATIENTS ==========
+			// ========================================
+			// USERS - Gestion utilisateurs de base
+			// ========================================
+			users := protected.Group("/users")
+			{
+				users.GET("", userController.GetAll)
+				users.GET("/:id", userController.GetByID)
+				users.POST("", userController.Create)
+				users.PUT("/:id", userController.Update)
+				users.DELETE("/:id", userController.Delete)
+				users.POST("/:id/assign-role", userController.AssignRole)
+				users.POST("/:id/revoke-role", userController.RevokeRole)
+			}
+
+			// ========================================
+			// PATIENTS (exemple avec permissions)
+			// ========================================
 			patients := protected.Group("/patients")
 			{
-				// Lire les patients (selon le scope)
 				patients.GET("",
 					authMiddleware.RequireAnyPermission(
 						"read:patient:self",
 						"read:patient:service",
 						"read:patient:hospital",
 					),
-					// TODO: PatientController.List
+					placeholderHandler("List patients"),
 				)
 
 				patients.GET("/:id",
@@ -77,32 +117,31 @@ func SetupRoutes(
 						"read:patient:service",
 						"read:patient:hospital",
 					),
-					// TODO: PatientController.Get
+					placeholderHandler("Get patient"),
 				)
 
-				// Créer un patient
 				patients.POST("",
 					authMiddleware.RequirePermission("create:patient:service"),
-					// TODO: PatientController.Create
+					placeholderHandler("Create patient"),
 				)
 
-				// Modifier un patient
 				patients.PUT("/:id",
 					authMiddleware.RequireAnyPermission(
 						"write:patient:service",
 						"write:patient:hospital",
 					),
-					// TODO: PatientController.Update
+					placeholderHandler("Update patient"),
 				)
 
-				// Supprimer un patient
 				patients.DELETE("/:id",
 					authMiddleware.RequirePermission("delete:patient:hospital"),
-					// TODO: PatientController.Delete
+					placeholderHandler("Delete patient"),
 				)
 			}
 
-			// ========== DOSSIERS MÉDICAUX ==========
+			// ========================================
+			// DOSSIERS MÉDICAUX
+			// ========================================
 			dossiers := protected.Group("/dossiers")
 			{
 				dossiers.GET("",
@@ -110,7 +149,7 @@ func SetupRoutes(
 						"read:dossier:service",
 						"read:dossier:hospital",
 					),
-					// TODO: DossierController.List
+					placeholderHandler("List dossiers"),
 				)
 
 				dossiers.GET("/:id",
@@ -119,12 +158,12 @@ func SetupRoutes(
 						"read:dossier:service",
 						"read:dossier:hospital",
 					),
-					// TODO: DossierController.Get
+					placeholderHandler("Get dossier"),
 				)
 
 				dossiers.POST("",
 					authMiddleware.RequirePermission("write:dossier:service"),
-					// TODO: DossierController.Create
+					placeholderHandler("Create dossier"),
 				)
 
 				dossiers.PUT("/:id",
@@ -132,11 +171,13 @@ func SetupRoutes(
 						"write:dossier:service",
 						"write:dossier:hospital",
 					),
-					// TODO: DossierController.Update
+					placeholderHandler("Update dossier"),
 				)
 			}
 
-			// ========== PRESCRIPTIONS ==========
+			// ========================================
+			// PRESCRIPTIONS
+			// ========================================
 			prescriptions := protected.Group("/prescriptions")
 			{
 				prescriptions.GET("",
@@ -144,129 +185,218 @@ func SetupRoutes(
 						"read:prescription:self",
 						"read:prescription:service",
 					),
-					// TODO: PrescriptionController.List
+					placeholderHandler("List prescriptions"),
 				)
 
 				prescriptions.POST("",
 					authMiddleware.RequirePermission("create:prescription:service"),
-					authMiddleware.RequireRoleLevel(4), // Niveau Médecin minimum
-					// TODO: PrescriptionController.Create
+					authMiddleware.RequireRoleLevel(int(models.RoleLevelMedecin)),
+					placeholderHandler("Create prescription"),
 				)
 
 				prescriptions.PUT("/:id",
 					authMiddleware.RequirePermission("write:prescription:service"),
-					// TODO: PrescriptionController.Update
+					placeholderHandler("Update prescription"),
 				)
 
 				prescriptions.DELETE("/:id",
 					authMiddleware.RequirePermission("delete:prescription:service"),
-					// TODO: PrescriptionController.Cancel
+					placeholderHandler("Cancel prescription"),
 				)
 			}
 
-			// ========== ADMINISTRATION ==========
+			// ========================================
+			// ADMINISTRATION
+			// ========================================
 			admin := protected.Group("/admin")
 			{
-				// ========== USERS ==========
-				users := admin.Group("/users")
-				{
-					users.GET("",
-						authMiddleware.RequireAnyPermission(
-							"manage:users:service",
-							"manage:users:hospital",
-							"manage:users:system",
-						),
-						// TODO: UserController.List
-					)
-
-					users.POST("",
-						authMiddleware.RequireAnyPermission(
-							"manage:users:hospital",
-							"manage:users:system",
-						),
-						// TODO: UserController.Create
-					)
-
-					users.PUT("/:id",
-						authMiddleware.RequireAnyPermission(
-							"manage:users:hospital",
-							"manage:users:system",
-						),
-						// TODO: UserController.Update
-					)
-
-					// Assigner un rôle
-					users.POST("/:id/assign-role",
-						authMiddleware.RequireAnyPermission(
-							"manage:users:hospital",
-							"manage:users:system",
-						),
-						// TODO: UserController.AssignRole
-					)
-				}
-
-				// ========== ROLES ==========
+				// ================================
+				// ROLES
+				// ================================
 				roles := admin.Group("/roles")
 				{
+					// Liste et détails (accessibles aux gestionnaires)
 					roles.GET("",
 						authMiddleware.RequireAnyPermission(
 							"manage:roles:hospital",
 							"manage:roles:system",
 						),
-						// TODO: RoleController.List
+						roleController.GetAll,
 					)
 
+					roles.GET("/:id",
+						authMiddleware.RequireAnyPermission(
+							"manage:roles:hospital",
+							"manage:roles:system",
+						),
+						roleController.GetByID,
+					)
+
+					// CRUD (Admin seulement)
 					roles.POST("",
 						authMiddleware.RequirePermission("manage:roles:system"),
-						authMiddleware.RequireRoleLevel(8), // Admin seulement
-						// TODO: RoleController.Create
+						authMiddleware.RequireRoleLevel(int(models.RoleLevelAdmin)),
+						roleController.Create,
 					)
 
-					// Assigner des permissions à un rôle
+					roles.PUT("/:id",
+						authMiddleware.RequirePermission("manage:roles:system"),
+						authMiddleware.RequireRoleLevel(int(models.RoleLevelAdmin)),
+						roleController.Update,
+					)
+
+					roles.DELETE("/:id",
+						authMiddleware.RequirePermission("manage:roles:system"),
+						authMiddleware.RequireRoleLevel(int(models.RoleLevelAdmin)),
+						roleController.Delete,
+					)
+
+					// Gestion des permissions
 					roles.POST("/:id/permissions",
 						authMiddleware.RequirePermission("manage:roles:system"),
-						// TODO: RoleController.AssignPermissions
+						authMiddleware.RequireRoleLevel(int(models.RoleLevelAdmin)),
+						roleController.AssignPermissions,
 					)
 				}
 
-				// ========== TENANTS ==========
+				// ================================
+				// PERMISSIONS
+				// ================================
+				permissions := admin.Group("/permissions")
+				{
+					// Liste et détails
+					permissions.GET("",
+						authMiddleware.RequireAnyPermission(
+							"manage:roles:hospital",
+							"manage:roles:system",
+						),
+						permissionController.GetAll,
+					)
+
+					permissions.GET("/:id",
+						authMiddleware.RequireAnyPermission(
+							"manage:roles:hospital",
+							"manage:roles:system",
+						),
+						permissionController.GetByID,
+					)
+
+					// Helpers pour les dropdowns frontend
+					permissions.GET("/resources",
+						authMiddleware.RequireAnyPermission(
+							"manage:roles:hospital",
+							"manage:roles:system",
+						),
+						permissionController.GetResources,
+					)
+
+					permissions.GET("/actions",
+						authMiddleware.RequireAnyPermission(
+							"manage:roles:hospital",
+							"manage:roles:system",
+						),
+						permissionController.GetActions,
+					)
+
+					permissions.GET("/scopes",
+						authMiddleware.RequireAnyPermission(
+							"manage:roles:hospital",
+							"manage:roles:system",
+						),
+						permissionController.GetScopes,
+					)
+
+					// Création (Admin seulement)
+					permissions.POST("",
+						authMiddleware.RequirePermission("manage:roles:system"),
+						authMiddleware.RequireRoleLevel(int(models.RoleLevelAdmin)),
+						permissionController.Create,
+					)
+				}
+
+				// ================================
+				// TENANTS (Admin routes)
+				// ================================
 				tenants := admin.Group("/tenants")
-				tenants.Use(authMiddleware.RequireRoleLevel(7)) // Super Directeur minimum
+				tenants.Use(authMiddleware.RequireRoleLevel(int(models.RoleLevelSuperDirecteur)))
 				{
-					tenants.GET("") // TODO: TenantController.List
+					tenants.GET("", tenantController.GetAll)
+					tenants.GET("/:id", tenantController.GetByID)
 
+					// Création (Admin seulement)
 					tenants.POST("",
-						authMiddleware.RequireRoleLevel(8), // Admin seulement
-						// TODO: TenantController.Create
+						authMiddleware.RequireRoleLevel(int(models.RoleLevelAdmin)),
+						tenantController.Create,
 					)
 
-					tenants.PUT("/:id") // TODO: TenantController.Update
+					tenants.PUT("/:id", tenantController.Update)
 
+					tenants.DELETE("/:id",
+						authMiddleware.RequireRoleLevel(int(models.RoleLevelAdmin)),
+						tenantController.Delete,
+					)
 				}
 
-				// ========== AUDIT LOGS ==========
+				// ================================
+				// AUDIT LOGS
+				// ================================
 				audit := admin.Group("/audit")
-				audit.Use(authMiddleware.RequireRoleLevel(5)) // Chef de service minimum
+				audit.Use(authMiddleware.RequireRoleLevel(int(models.RoleLevelChefService)))
 				{
-					audit.GET("/logs") // TODO: AuditController.GetLogs
+					audit.GET("/logs", placeholderHandler("Get audit logs"))
 
 					audit.GET("/emergency-access",
-						authMiddleware.RequireRoleLevel(6), // Directeur minimum
-						// TODO: AuditController.GetEmergencyAccess
+						authMiddleware.RequireRoleLevel(int(models.RoleLevelDirecteur)),
+						placeholderHandler("Get emergency access logs"),
 					)
 				}
 			}
 
-			// ========== EMERGENCY (Break-glass) ==========
+			// ========================================
+			// EMERGENCY (Break-glass)
+			// ========================================
 			emergency := protected.Group("/emergency")
 			emergency.Use(authMiddleware.RequirePermission("emergency:access:hospital"))
 			emergency.Use(authMiddleware.RequireMFA())
 			{
-				emergency.POST("/access") // TODO: EmergencyController.RequestAccess
-
+				emergency.POST("/access", placeholderHandler("Request emergency access"))
 			}
 		}
 	}
+}
+
+// placeholderHandler crée un handler temporaire pour les endpoints non implémentés
+func placeholderHandler(description string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.JSON(http.StatusNotImplemented, models.ErrorResponseDTO{
+			Error:   "endpoint not implemented yet",
+			Code:    "NOT_IMPLEMENTED",
+			Details: map[string]interface{}{"description": description},
+		})
+	}
+}
+
+// SetupMiddlewares configure les middlewares globaux
+func SetupMiddlewares(router *gin.Engine) {
+	// Recovery middleware
+	router.Use(gin.Recovery())
+
+	// Logger middleware
+	router.Use(gin.Logger())
+
+	// CORS
+	SetupCORS(router)
+
+	// Request ID
+	router.Use(func(c *gin.Context) {
+		requestID := c.GetHeader("X-Request-ID")
+		if requestID == "" {
+			requestID = generateRequestID()
+		}
+		c.Set("request_id", requestID)
+		c.Writer.Header().Set("X-Request-ID", requestID)
+		c.Next()
+	})
 }
 
 // SetupCORS configure les CORS
@@ -286,32 +416,8 @@ func SetupCORS(router *gin.Engine) {
 	})
 }
 
-// SetupMiddlewares configure les middlewares globaux
-func SetupMiddlewares(router *gin.Engine) {
-	// Recovery middleware
-	router.Use(gin.Recovery())
-
-	// Logger middleware
-	router.Use(gin.Logger())
-
-	// CORS
-	SetupCORS(router)
-
-	// Request ID
-	router.Use(func(c *gin.Context) {
-		requestID := c.GetHeader("X-Request-ID")
-		if requestID == "" {
-			// Générer un nouveau request ID
-			requestID = "req_" + generateID()
-		}
-		c.Set("request_id", requestID)
-		c.Writer.Header().Set("X-Request-ID", requestID)
-		c.Next()
-	})
-}
-
-// generateID génère un ID aléatoire
-func generateID() string {
-	// TODO: Implémenter avec uuid
-	return "random_id"
+// generateRequestID génère un ID unique pour chaque requête
+func generateRequestID() string {
+	// Utiliser uuid ou autre générateur
+	return "req_" + time.Now().Format("20060102150405")
 }

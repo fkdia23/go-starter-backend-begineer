@@ -54,7 +54,7 @@ func main() {
 	// 3. Auto-migration + Seed en DEV uniquement
 	if config.AppConfig.Env != "production" {
 		fmt.Println("🔄 Exécution des migrations...")
-		database.AutoMigrate() // migrations RBAC par défaut
+		database.AutoMigrate()
 		fmt.Println("✅ Migrations terminées")
 
 		// 4. Seed des données de test
@@ -86,6 +86,9 @@ func main() {
 	// 8. Controllers
 	authController := controllers.NewAuthController(authService)
 	userController := controllers.NewUserController(database.DB)
+	roleController := controllers.NewRoleController(database.DB)
+	permissionController := controllers.NewPermissionController(database.DB)
+	tenantController := controllers.NewTenantController(database.DB)
 
 	// 9. Router
 	router := gin.Default()
@@ -94,6 +97,9 @@ func main() {
 		router,
 		authController,
 		userController,
+		roleController,
+		permissionController,
+		tenantController,
 		authMiddleware,
 		tenantIsolationMiddleware,
 	)
@@ -132,14 +138,27 @@ func printBanner() {
 	if config.AppConfig.Env != "production" {
 		testCredentials := `
 👤 Test Credentials:
-   Admin:  admin@hospital-platform.fr     / Admin@2024!
-   Médecin:dr.dupont@hospital.fr          / Medecin@2024!
-   Infirmier:marie.martin@hospital.fr       / Infirmier@2024!
+   Admin:         admin@hospital-platform.fr        / Admin@2024!
+   Super Dir:     directeur.general@health-group.fr / SuperDir@2024!
+   Médecin HUP:   dr.dupont@hospital.fr             / Medecin@2024!
+   Médecin Multi: dr.bernard@health-group.fr        / Medecin@2024!
+   Infirmier:     marie.martin@hospital.fr          / Infirmier@2024!
 
 📖 Quick Start:
-   1. Test health:     curl http://localhost:` + config.AppConfig.Port + `/health
-   2. Login:           curl -X POST http://localhost:` + config.AppConfig.Port + `/api/v1/auth/login -H "Content-Type: application/json" -d '{"email":"admin@hospital-platform.fr","password":"Admin@2024!"}'
-   3. Open Swagger:    http://localhost:` + config.AppConfig.Port + `/swagger/index.html
+   1. Health:      curl http://localhost:` + config.AppConfig.Port + `/health
+   2. Login:       curl -X POST http://localhost:` + config.AppConfig.Port + `/api/v1/auth/login \
+                   -H "Content-Type: application/json" \
+                   -d '{"email":"admin@hospital-platform.fr","password":"Admin@2024!"}'
+   3. Swagger:     http://localhost:` + config.AppConfig.Port + `/swagger/index.html
+   4. My Tenants:  curl http://localhost:` + config.AppConfig.Port + `/api/v1/tenants/my-tenants \
+                   -H "Authorization: Bearer YOUR_TOKEN"
+
+🔑 New Endpoints:
+   GET  /api/v1/tenants/my-tenants       → Mes tenants accessibles
+   GET  /api/v1/admin/roles              → Liste des rôles
+   GET  /api/v1/admin/roles/:id          → Détails d'un rôle
+   GET  /api/v1/admin/permissions        → Liste des permissions
+   GET  /api/v1/admin/tenants            → Liste des tenants (Admin)
 ` + strings.Repeat("=", 60)
 
 		fmt.Println(testCredentials)
