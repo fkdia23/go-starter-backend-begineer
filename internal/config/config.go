@@ -3,58 +3,79 @@ package config
 import (
 	"log"
 	"os"
-	"time"
 
 	"github.com/joho/godotenv"
 )
 
+// Config structure de configuration de l'application
 type Config struct {
-	// Database
-	SupabaseURL   string
-	SupabaseKey   string
+	Env           string
+	Port          string
 	SupabaseDBURL string
-
-	// Server
-	Port string
-	Env  string
-
-	// JWT
 	JWTSecret     string
-	JWTExpiration time.Duration
 }
 
-var AppConfig *Config
+// AppConfig instance globale de configuration
+var AppConfig Config
 
-// LoadConfig charge les variables d'environnement
+// LoadConfig charge la configuration depuis les variables d'environnement
 func LoadConfig() {
 	// Charger le fichier .env
 	if err := godotenv.Load(); err != nil {
-		log.Println("Aucun fichier .env trouvé, utilisation des variables d'environnement système")
+		log.Println("⚠️  Fichier .env non trouvé, utilisation des variables d'environnement système")
 	}
 
-	// Parser JWT Expiration
-	jwtExp, err := time.ParseDuration(getEnv("JWT_EXPIRATION", "24h"))
-	if err != nil {
-		log.Fatal("JWT_EXPIRATION invalide:", err)
-	}
-
-	AppConfig = &Config{
-		SupabaseURL:   getEnv("SUPABASE_URL", ""),
-		SupabaseKey:   getEnv("SUPABASE_ANON_KEY", ""),
-		SupabaseDBURL: getEnv("DATABASE_URL", ""),
+	// Charger les variables d'environnement
+	AppConfig = Config{
+		Env:           getEnv("GIN_MODE", "debug"),
 		Port:          getEnv("PORT", "8080"),
-		Env:           getEnv("ENV", "development"),
-		JWTSecret:     getEnv("JWT_SECRET", "default-secret-change-me"),
-		JWTExpiration: jwtExp,
+		SupabaseDBURL: buildSupabaseURL(),
+		JWTSecret:     getEnv("JWT_SECRET", ""),
 	}
 
 	// Valider la configuration
-	if AppConfig.SupabaseDBURL == "" {
-		log.Fatal("SUPABASE_DB_URL est requis")
+	if err := validateConfig(); err != nil {
+		log.Fatalf("❌ Configuration invalide: %v", err)
 	}
 }
 
-// getEnv récupère une variable d'environnement ou retourne une valeur par défaut
+// buildSupabaseURL construit l'URL de connexion Supabase
+func buildSupabaseURL() string {
+	// Vérifier si SUPABASE_DB_URL existe déjà
+	if url := os.Getenv("SUPABASE_DB_URL"); url != "" {
+		return url
+	}
+
+	// Sinon, construire depuis les composants
+	host := getEnv("DB_HOST", "localhost")
+	port := getEnv("DB_PORT", "5432")
+	user := getEnv("DB_USER", "postgres")
+	password := getEnv("DB_PASSWORD", "")
+	dbname := getEnv("DB_NAME", "postgres")
+	sslmode := getEnv("DB_SSLMODE", "require")
+
+	return "host=" + host +
+		" port=" + port +
+		" user=" + user +
+		" password=" + password +
+		" dbname=" + dbname +
+		" sslmode=" + sslmode
+}
+
+// validateConfig valide la configuration
+func validateConfig() error {
+	if AppConfig.JWTSecret == "" || AppConfig.JWTSecret == "your-secret-key-change-in-production" {
+		log.Fatal("❌ JWT_SECRET doit être défini dans .env et ne pas être la valeur par défaut")
+	}
+
+	if AppConfig.SupabaseDBURL == "" {
+		log.Fatal("❌ Les informations de connexion à la base de données doivent être définies")
+	}
+
+	return nil
+}
+
+// getEnv récupère une variable d'environnement avec une valeur par défaut
 func getEnv(key, defaultValue string) string {
 	value := os.Getenv(key)
 	if value == "" {
