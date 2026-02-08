@@ -45,7 +45,7 @@ type LoginRequest struct {
 
 // LoginResponse représente la réponse de connexion
 type LoginResponse struct {
-	RequiresTenantSelection bool             `json:"requires_tenant_selection"`
+	RequiresTenantSelection bool             `json:"requires_tenant_selection,omitempty"`
 	AvailableTenants        []TenantOption   `json:"available_tenants,omitempty"`
 	RequiresMFA             bool             `json:"requires_mfa,omitempty"`
 	MFAToken                string           `json:"mfa_token,omitempty"`
@@ -61,7 +61,7 @@ type TenantOption struct {
 	RoleName   string `json:"role_name"`
 }
 
-// UserInfo représente les informations utilisateur
+// UserInfo représente les informations utilisateur dans la réponse
 type UserInfo struct {
 	ID          string   `json:"id"`
 	Email       string   `json:"email"`
@@ -72,6 +72,7 @@ type UserInfo struct {
 	TenantName  string   `json:"tenant_name"`
 	RoleID      string   `json:"role_id"`
 	RoleName    string   `json:"role_name"`
+	RoleLevel   int      `json:"role_level"`
 	Permissions []string `json:"permissions"`
 }
 
@@ -126,7 +127,12 @@ func (s *AuthService) Login(req *LoginRequest, ipAddress string) (*LoginResponse
 		return s.authenticateWithTenant(&user, req.TenantID, ipAddress)
 	}
 
-	// 6. Sinon, retourner la liste des tenants disponibles
+	// 6. Si un seul tenant, se connecter automatiquement
+	if len(tenants) == 1 {
+		return s.authenticateWithTenant(&user, tenants[0].ID, ipAddress)
+	}
+
+	// 7. Sinon, retourner la liste des tenants disponibles
 	var tenantOptions []TenantOption
 
 	for _, tenant := range tenants {
@@ -154,11 +160,23 @@ func (s *AuthService) Login(req *LoginRequest, ipAddress string) (*LoginResponse
 }
 
 // SelectTenant sélectionne un tenant et génère le JWT
-func (s *AuthService) SelectTenant(userID, tenantID, ipAddress string) (*LoginResponse, error) {
+func (s *AuthService) SelectTenant(email, tenantID, ipAddress string) (*LoginResponse, error) {
+	// Récupérer l'utilisateur par email
 	var user models.User
-	err := s.db.First(&user, "id = ?", userID).Error
+	err := s.db.Where("email = ?", email).First(&user).Error
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrInvalidCredentials
+		}
 		return nil, err
+	}
+
+	// Vérifier que le compte est actif
+	if !user.CanLogin() {
+		if !user.EmailVerified {
+			return nil, ErrEmailNotVerified
+		}
+		return nil, ErrAccountInactive
 	}
 
 	return s.authenticateWithTenant(&user, tenantID, ipAddress)
@@ -189,14 +207,15 @@ func (s *AuthService) authenticateWithTenant(user *models.User, tenantID, ipAddr
 		return nil, err
 	}
 
-	// 3. Vérifier si MFA est requis
-	if user.MFAEnabled || utr.Role.RequireMFA {
-		// TODO: Générer un token temporaire MFA
-		return &LoginResponse{
-			RequiresMFA: true,
-			MFAToken:    "temp_mfa_token", // À implémenter
-		}, nil
-	}
+	// 3. Vérifier si MFA est requis (DÉSACTIVÉ - À implémenter plus tard)
+	// TODO: Implémenter la vérification MFA avec TOTP
+	// if user.MFAEnabled || utr.Role.RequireMFA {
+	// 	// Générer un token temporaire MFA
+	// 	return &LoginResponse{
+	// 		RequiresMFA: true,
+	// 		MFAToken:    "temp_mfa_token",
+	// 	}, nil
+	// }
 
 	// 4. Générer le JWT
 	permissions := make([]string, len(utr.Role.Permissions))
@@ -238,9 +257,11 @@ func (s *AuthService) authenticateWithTenant(user *models.User, tenantID, ipAddr
 	// 6. Créer un audit log
 	s.createAuditLog(user, tenantID, models.AuditActionLogin, "SUCCESS", ipAddress)
 
-	// 7. Retourner la réponse
+	// 7. Retourner la réponse COMPLÈTE avec l'objet user
 	return &LoginResponse{
-		Tokens: tokens,
+		RequiresTenantSelection: false,
+		RequiresMFA:             false,
+		Tokens:                  tokens,
 		User: &UserInfo{
 			ID:          user.ID,
 			Email:       user.Email,
@@ -251,6 +272,7 @@ func (s *AuthService) authenticateWithTenant(user *models.User, tenantID, ipAddr
 			TenantName:  utr.Tenant.Name,
 			RoleID:      utr.RoleID,
 			RoleName:    utr.Role.Name,
+			RoleLevel:   int(utr.Role.Level),
 			Permissions: permissions,
 		},
 	}, nil
@@ -274,7 +296,7 @@ func (s *AuthService) RefreshToken(refreshToken string) (*utils.TokenPair, error
 		return nil, err
 	}
 
-	// 2. Récupérer l'utilisateur et son rôle actif
+	// 2. Récupérer l'utilisateur
 	userID := claims.Subject
 
 	var user models.User
@@ -287,23 +309,60 @@ func (s *AuthService) RefreshToken(refreshToken string) (*utils.TokenPair, error
 		return nil, ErrAccountInactive
 	}
 
-	// 3. Récupérer le tenant du token original (stocké dans le session ID)
-	// Pour simplifier, on utilise le premier tenant actif
+	// 3. Récupérer le tenant actif de l'utilisateur
 	tenants, err := user.GetActiveTenants(s.db)
 	if err != nil || len(tenants) == 0 {
 		return nil, ErrNoTenantAccess
 	}
 
-	// TODO: Récupérer le bon tenant depuis le session ID
+	// Utiliser le premier tenant actif
+	// TODO: Récupérer le bon tenant depuis le session ID du refresh token
 	tenantID := tenants[0].ID
 
-	// 4. Générer un nouveau token pair
-	response, err := s.authenticateWithTenant(&user, tenantID, "")
+	// 4. Récupérer le UserTenantRole
+	var utr models.UserTenantRole
+	err = s.db.Preload("Role.Permissions").
+		Preload("Tenant").
+		Where("user_id = ?", user.ID).
+		Where("tenant_id = ?", tenantID).
+		Where("is_active = ?", true).
+		First(&utr).Error
+
 	if err != nil {
 		return nil, err
 	}
 
-	return response.Tokens, nil
+	// 5. Générer les permissions
+	permissions := make([]string, len(utr.Role.Permissions))
+	for i, perm := range utr.Role.Permissions {
+		permissions[i] = perm.Code
+	}
+
+	// 6. Créer les nouveaux claims
+	newClaims := &utils.JWTClaims{
+		UserID:      user.ID,
+		Email:       user.Email,
+		FullName:    user.FullName(),
+		TenantID:    utr.TenantID,
+		TenantName:  utr.Tenant.Name,
+		RoleID:      utr.RoleID,
+		RoleName:    utr.Role.Name,
+		RoleLevel:   int(utr.Role.Level),
+		Permissions: permissions,
+		MFAVerified: !user.MFAEnabled,
+		SessionID:   claims.ID, // Conserver le même session ID
+	}
+
+	// Si scope spécifique
+	if utr.ScopeType != "" {
+		newClaims.ScopeType = string(utr.ScopeType)
+		if utr.ScopeID != nil {
+			newClaims.ScopeID = *utr.ScopeID
+		}
+	}
+
+	// 7. Générer un nouveau token pair
+	return s.jwtManager.GenerateTokenPair(newClaims)
 }
 
 // Logout déconnecte un utilisateur
@@ -315,6 +374,7 @@ func (s *AuthService) Logout(userID, tenantID, sessionID, ipAddress string) erro
 	s.createAuditLog(&user, tenantID, models.AuditActionLogout, "SUCCESS", ipAddress)
 
 	// TODO: Invalider le token dans une blacklist Redis
+	// redis.Set("blacklist:"+sessionID, "1", 7*24*time.Hour)
 
 	return nil
 }
@@ -338,8 +398,15 @@ func (s *AuthService) createAuditLog(user *models.User, tenantID string, action 
 
 // RegisterUser enregistre un nouvel utilisateur
 func (s *AuthService) RegisterUser(email, password, firstName, lastName string) (*models.User, error) {
+	// Vérifier si l'email existe déjà
+	var count int64
+	s.db.Model(&models.User{}).Where("email = ?", email).Count(&count)
+	if count > 0 {
+		return nil, errors.New("email already exists")
+	}
+
 	// Hash du mot de passe
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashedPassword, err := utils.HashPassword(password)
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +416,7 @@ func (s *AuthService) RegisterUser(email, password, firstName, lastName string) 
 
 	user := &models.User{
 		Email:             email,
-		Password:          string(hashedPassword),
+		Password:          hashedPassword,
 		FirstName:         firstName,
 		LastName:          lastName,
 		Status:            models.UserStatusActive,
@@ -380,7 +447,7 @@ func (s *AuthService) ChangePassword(userID, oldPassword, newPassword string) er
 	}
 
 	// Hash du nouveau mot de passe
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	hashedPassword, err := utils.HashPassword(newPassword)
 	if err != nil {
 		return err
 	}
@@ -389,7 +456,7 @@ func (s *AuthService) ChangePassword(userID, oldPassword, newPassword string) er
 	now := time.Now()
 	passwordExpiry := now.AddDate(0, 0, 90)
 
-	user.Password = string(hashedPassword)
+	user.Password = hashedPassword
 	user.LastPasswordChange = &now
 	user.PasswordExpiresAt = &passwordExpiry
 

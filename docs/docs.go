@@ -31,7 +31,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Change user password",
+                "description": "Change user password (requires authentication)",
                 "consumes": [
                     "application/json"
                 ],
@@ -49,33 +49,33 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/models.ChangePasswordDTO"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Password changed successfully",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.SuccessResponseDTO"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Unauthorized or invalid old password",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     }
                 }
@@ -83,7 +83,7 @@ const docTemplate = `{
         },
         "/auth/login": {
             "post": {
-                "description": "Authenticate user and return JWT token",
+                "description": "Authenticate user and return JWT token (or list of available tenants for multi-tenant users)",
                 "consumes": [
                     "application/json"
                 ],
@@ -101,29 +101,39 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/service.LoginRequest"
+                            "$ref": "#/definitions/models.LoginDTO"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful login with tokens and user info, or tenant selection required",
                         "schema": {
                             "$ref": "#/definitions/service.LoginResponse"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Invalid credentials",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "403": {
+                        "description": "Account locked, inactive, or email not verified",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     }
                 }
@@ -149,10 +159,21 @@ const docTemplate = `{
                 "summary": "Logout user",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successfully logged out",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.SuccessResponseDTO"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     }
                 }
@@ -165,7 +186,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Get authenticated user information",
+                "description": "Get authenticated user information with tenant and role details",
                 "consumes": [
                     "application/json"
                 ],
@@ -178,10 +199,16 @@ const docTemplate = `{
                 "summary": "Get current user info",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Current user information from JWT claims",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     }
                 }
@@ -207,26 +234,34 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/models.RefreshTokenDTO"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "New token pair",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
                     },
-                    "401": {
-                        "description": "Unauthorized",
+                    "400": {
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid or expired refresh token",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     }
                 }
@@ -252,26 +287,27 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/models.RegisterDTO"
                         }
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Created",
+                        "description": "User registered successfully",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.SuccessResponseDTO"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Invalid request or email already exists",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     }
                 }
@@ -279,7 +315,7 @@ const docTemplate = `{
         },
         "/auth/select-tenant": {
             "post": {
-                "description": "Select a tenant and get JWT token",
+                "description": "Select a tenant and get JWT token (for multi-tenant users)",
                 "consumes": [
                     "application/json"
                 ],
@@ -292,37 +328,44 @@ const docTemplate = `{
                 "summary": "Select tenant",
                 "parameters": [
                     {
-                        "description": "Tenant selection",
+                        "description": "Tenant selection with email and tenant_id",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/models.SelectTenantDTO"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful tenant selection with tokens and user info",
                         "schema": {
                             "$ref": "#/definitions/service.LoginResponse"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid credentials",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     },
                     "403": {
-                        "description": "Forbidden",
+                        "description": "Invalid tenant access, account inactive, or email not verified",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponseDTO"
                         }
                     }
                 }
@@ -735,25 +778,63 @@ const docTemplate = `{
             ],
             "properties": {
                 "reason": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Affectation au service Cardiologie"
                 },
                 "role_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "770e8400-e29b-41d4-a716-446655440002"
                 },
                 "scope_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "880e8400-e29b-41d4-a716-446655440003"
                 },
                 "scope_type": {
-                    "$ref": "#/definitions/models.ScopeType"
+                    "enum": [
+                        "SELF",
+                        "PATIENT",
+                        "SERVICE",
+                        "POLE",
+                        "HOSPITAL",
+                        "GROUP",
+                        "SYSTEM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/models.ScopeType"
+                        }
+                    ],
+                    "example": "SERVICE"
                 },
                 "tenant_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
                 },
                 "valid_from": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-02-06T00:00:00Z"
                 },
                 "valid_to": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-12-31T23:59:59Z"
+                }
+            }
+        },
+        "models.ChangePasswordDTO": {
+            "type": "object",
+            "required": [
+                "new_password",
+                "old_password"
+            ],
+            "properties": {
+                "new_password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "example": "NewPass@2024!"
+                },
+                "old_password": {
+                    "type": "string",
+                    "example": "OldPass@2024!"
                 }
             }
         },
@@ -767,31 +848,39 @@ const docTemplate = `{
             ],
             "properties": {
                 "email": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "nouvel.infirmier@hospital.fr"
                 },
                 "first_name": {
                     "type": "string",
-                    "minLength": 2
+                    "minLength": 2,
+                    "example": "Sophie"
                 },
                 "last_name": {
                     "type": "string",
-                    "minLength": 2
+                    "minLength": 2,
+                    "example": "Moreau"
                 },
                 "national_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "ADELI999888"
                 },
                 "password": {
                     "type": "string",
-                    "minLength": 8
+                    "minLength": 8,
+                    "example": "Infirmier@2024!"
                 },
                 "phone_number": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "+33612345678"
                 },
                 "professional_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "RPPS123456"
                 },
                 "specialty": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Soins Généraux"
                 }
             }
         },
@@ -799,17 +888,96 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "INVALID_CREDENTIALS"
                 },
                 "details": {
                     "type": "object",
                     "additionalProperties": true
                 },
                 "error": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "invalid credentials"
                 },
                 "message": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Email ou mot de passe incorrect"
+                }
+            }
+        },
+        "models.LoginDTO": {
+            "type": "object",
+            "required": [
+                "email",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "dr.dupont@hospital.fr"
+                },
+                "password": {
+                    "type": "string",
+                    "minLength": 6,
+                    "example": "Medecin@2024!"
+                },
+                "tenant_id": {
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                }
+            }
+        },
+        "models.RefreshTokenDTO": {
+            "type": "object",
+            "required": [
+                "refresh_token"
+            ],
+            "properties": {
+                "refresh_token": {
+                    "type": "string",
+                    "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                }
+            }
+        },
+        "models.RegisterDTO": {
+            "type": "object",
+            "required": [
+                "email",
+                "first_name",
+                "last_name",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "nouveau@hospital.fr"
+                },
+                "first_name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "example": "Marie"
+                },
+                "last_name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "example": "Durand"
+                },
+                "national_id": {
+                    "type": "string",
+                    "example": "1234567890123"
+                },
+                "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "example": "SecurePass@2024!"
+                },
+                "phone_number": {
+                    "type": "string",
+                    "example": "+33612345678"
+                },
+                "specialty": {
+                    "type": "string",
+                    "example": "Cardiologie"
                 }
             }
         },
@@ -821,13 +989,16 @@ const docTemplate = `{
             ],
             "properties": {
                 "reason": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Fin de contrat"
                 },
                 "role_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "770e8400-e29b-41d4-a716-446655440002"
                 },
                 "tenant_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
                 }
             }
         },
@@ -870,15 +1041,34 @@ const docTemplate = `{
                 "ScopeSystem"
             ]
         },
+        "models.SelectTenantDTO": {
+            "type": "object",
+            "required": [
+                "email",
+                "tenant_id"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "dr.bernard@health-group.fr"
+                },
+                "tenant_id": {
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                }
+            }
+        },
         "models.SuccessResponseDTO": {
             "type": "object",
             "properties": {
                 "data": {},
                 "message": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Operation completed successfully"
                 },
                 "success": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -886,28 +1076,42 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "first_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Sophie"
                 },
                 "last_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Moreau-Dupont"
                 },
                 "mfa_enabled": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "example": true
                 },
                 "national_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "ADELI999888"
                 },
                 "phone_number": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "+33612345678"
                 },
                 "professional_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "RPPS123456"
                 },
                 "specialty": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Soins Intensifs"
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "ACTIVE",
+                        "INACTIVE",
+                        "SUSPENDED",
+                        "LOCKED"
+                    ],
+                    "example": "ACTIVE"
                 }
             }
         },
@@ -915,52 +1119,74 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-01-01T00:00:00Z"
                 },
                 "email": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "dr.dupont@hospital.fr"
                 },
                 "email_verified": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "example": true
                 },
                 "first_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Jean"
                 },
                 "full_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Jean Dupont"
                 },
                 "id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
                 },
                 "last_login": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-02-06T14:30:00Z"
                 },
                 "last_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Dupont"
                 },
                 "mfa_enabled": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "example": false
                 },
                 "national_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "RPPS123456"
                 },
                 "phone_number": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "+33612345678"
                 },
                 "professional_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "RPPS123456"
                 },
                 "specialty": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Cardiologie"
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "ACTIVE",
+                        "INACTIVE",
+                        "SUSPENDED",
+                        "LOCKED"
+                    ],
+                    "example": "ACTIVE"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-02-06T10:00:00Z"
                 },
                 "username": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "dr.dupont"
                 }
             }
         },
@@ -968,37 +1194,48 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "is_active": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "example": true
                 },
                 "role_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "770e8400-e29b-41d4-a716-446655440002"
                 },
                 "role_level": {
-                    "type": "integer"
+                    "type": "integer",
+                    "example": 4
                 },
                 "role_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Médecin"
                 },
                 "scope_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "880e8400-e29b-41d4-a716-446655440003"
                 },
                 "scope_type": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "SERVICE"
                 },
                 "tenant_code": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "HUP"
                 },
                 "tenant_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
                 },
                 "tenant_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Hôpital Universitaire de Paris"
                 },
                 "valid_from": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-01-01T00:00:00Z"
                 },
                 "valid_to": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-12-31T23:59:59Z"
                 }
             }
         },
@@ -1006,46 +1243,66 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-01-01T00:00:00Z"
                 },
                 "email": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "dr.dupont@hospital.fr"
                 },
                 "email_verified": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "example": true
                 },
                 "first_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Jean"
                 },
                 "full_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Jean Dupont"
                 },
                 "id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
                 },
                 "last_login": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-02-06T14:30:00Z"
                 },
                 "last_name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Dupont"
                 },
                 "mfa_enabled": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "example": false
                 },
                 "national_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "RPPS123456"
                 },
                 "phone_number": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "+33612345678"
                 },
                 "professional_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "RPPS123456"
                 },
                 "specialty": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Cardiologie"
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "ACTIVE",
+                        "INACTIVE",
+                        "SUSPENDED",
+                        "LOCKED"
+                    ],
+                    "example": "ACTIVE"
                 },
                 "tenants": {
                     "type": "array",
@@ -1054,29 +1311,12 @@ const docTemplate = `{
                     }
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-02-06T10:00:00Z"
                 },
                 "username": {
-                    "type": "string"
-                }
-            }
-        },
-        "service.LoginRequest": {
-            "type": "object",
-            "required": [
-                "email",
-                "password"
-            ],
-            "properties": {
-                "email": {
-                    "type": "string"
-                },
-                "password": {
-                    "type": "string"
-                },
-                "tenant_id": {
-                    "description": "Optionnel: si l'utilisateur connaît déjà le tenant",
-                    "type": "string"
+                    "type": "string",
+                    "example": "dr.dupont"
                 }
             }
         },
@@ -1149,6 +1389,9 @@ const docTemplate = `{
                 },
                 "role_id": {
                     "type": "string"
+                },
+                "role_level": {
+                    "type": "integer"
                 },
                 "role_name": {
                     "type": "string"
